@@ -1,0 +1,14 @@
+{
+  "name": "NOVA X — Mobile IDE",
+  "short_name": "NOVA X",
+  "description": "A minimal mobile development workspace for iPhone.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    { "src": "icons/nova.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
