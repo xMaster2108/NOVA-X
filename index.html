@@ -41,7 +41,20 @@ button,input,textarea{font:inherit}button{color:inherit;border:1px solid var(--l
  <div class="card"><strong>Esporta file corrente</strong><p class="sub small">Scarica il file aperto per caricarlo manualmente nel repository.</p><button onclick="downloadCurrent()">Esporta file</button></div>
 </section>
 <section id="build" class="view">
- <div class="eyebrow">CI / CD</div><div class="heading">Build center</div><div class="card"><div class="row"><strong>Compilazione cloud</strong><span class="pill">NON CONFIGURATA</span></div><p class="sub">NOVA X non può eseguire Xcode direttamente su iPhone. Per creare un IPA occorre un servizio con macOS e Xcode, per esempio un runner macOS di GitHub Actions o Codemagic.</p><ul class="sub small" style="line-height:1.8"><li>Repository GitHub con il progetto sorgente</li><li>Runner macOS con Xcode installato</li><li>Certificato e provisioning Apple validi</li><li>Workflow di build e firma</li></ul><button class="primary" onclick="logBuild()">Verifica configurazione</button><p id="buildResult" class="small muted"></p></div><div class="card"><strong>Ultime attività</strong><div id="buildHistory" class="sub small">Nessuna build eseguita.</div></div></section>
+ <div class="eyebrow">PWA / BUILD</div><div class="heading">Compila la tua app</div>
+ <p class="sub">Crea gratuitamente un pacchetto web installabile da iPhone. Non servono Mac, Xcode o abbonamenti.</p>
+ <div class="card">
+  <div class="row"><strong>Configurazione app</strong><span class="pill">BUILD LOCALE</span></div>
+  <label class="small muted" for="pwaName">Nome app</label><input id="pwaName" class="field" value="My NOVA App" maxlength="40">
+  <label class="small muted" for="pwaShortName" style="display:block;margin-top:10px">Nome sotto l'icona</label><input id="pwaShortName" class="field" value="My App" maxlength="18">
+  <label class="small muted" for="pwaDescription" style="display:block;margin-top:10px">Descrizione</label><textarea id="pwaDescription" class="field" rows="2" maxlength="160">La mia app creata con NOVA X.</textarea>
+  <label class="small muted" for="pwaColor" style="display:block;margin-top:10px">Colore app</label><input id="pwaColor" class="field" type="color" value="#090d16" style="height:48px;padding:5px">
+  <div class="actions"><button class="primary" onclick="buildPWA()">Genera app (.zip)</button><button onclick="previewPWA()">Anteprima</button></div>
+  <p id="pwaResult" class="small muted">Il pacchetto conterrà i file del progetto, manifest, icona e supporto offline.</p>
+ </div>
+ <div class="card"><strong>Come installarla su iPhone</strong><ol class="sub small" style="line-height:1.8;padding-left:20px"><li>Genera e scarica il pacchetto ZIP.</li><li>Pubblica i file su un hosting HTTPS gratuito, ad esempio Cloudflare Pages.</li><li>Apri il link pubblicato con Safari.</li><li>Tocca Condividi → Aggiungi alla schermata Home.</li></ol><p class="small muted">La generazione avviene direttamente nel browser dell'iPhone. La pubblicazione online è un passaggio separato, necessario perché Safari possa installare la PWA.</p></div>
+ <div class="card"><strong>Ultime attività</strong><div id="buildHistory" class="sub small">Nessuna build eseguita.</div></div>
+</section>
 </main>
 <nav class="bottom"><button class="nav active" data-view="home" onclick="showView('home')"><span>⌂</span>Home</button><button class="nav" data-view="editor" onclick="showView('editor')"><span>⌘</span>Editor</button><button class="nav" data-view="projects" onclick="showView('projects')"><span>▦</span>Progetti</button><button class="nav" data-view="github" onclick="showView('github')"><span>⑂</span>GitHub</button><button class="nav" data-view="build" onclick="showView('build')"><span>⚙</span>Build</button></nav>
 <script>
@@ -70,6 +83,40 @@ function download(name,content,type='text/plain'){const a=document.createElement
 function downloadCurrent(){saveEditorQuiet();const f=current();if(f)download(f.name,f.content)}
 function exportBackup(){saveEditorQuiet();download('nova-x-backup.json',JSON.stringify(data,null,2),'application/json')}
 function importBackup(e){const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const x=JSON.parse(reader.result);if(!Array.isArray(x.projects)||!x.projects.length)throw Error();data=x;activeFile=data.projects.find(p=>p.name===data.activeProject)?.files[0]?.name||'';persist();alert('Backup importato.')}catch(err){alert('Backup non valido.')}};reader.readAsText(file);e.target.value=''}
+function safePwaFileName(name){const n=String(name||'').replace(/\\\\/g,'/').split('/').pop().replace(/[^a-zA-Z0-9._-]/g,'-');return n&&n!=='.'&&n!=='..'?n:'file.txt'}
+function makePwaFiles(){
+ const p=project(), files={};
+ p.files.forEach(f=>{files[safePwaFileName(f.name)]=String(f.content||'')});
+ const css=Object.keys(files).find(n=>n.toLowerCase().endsWith('.css'));
+ const js=Object.keys(files).find(n=>n.toLowerCase().endsWith('.js'));
+ if(!files['index.html']){
+  files['index.html']='<!doctype html>\\n<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="'+document.getElementById('pwaColor').value+'"><link rel="manifest" href="./manifest.webmanifest"><title>'+escapeHtml(document.getElementById('pwaName').value.trim()||'My NOVA App')+'</title>'+(css?'<link rel="stylesheet" href="./'+css+'">':'')+'</head><body><main id="app"><h1>'+escapeHtml(document.getElementById('pwaName').value.trim()||'My NOVA App')+'</h1><p>App creata con NOVA X.</p></main>'+(js?'<script src="./'+js+'"><\\/script>':'')+'<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});<\\/script></body></html>';
+ } else if(!/manifest\\.webmanifest/.test(files['index.html'])){
+  files['index.html']=files['index.html'].replace('</head>','<link rel="manifest" href="./manifest.webmanifest"></head>');
+ }
+ const name=document.getElementById('pwaName').value.trim()||'My NOVA App';
+ const short=document.getElementById('pwaShortName').value.trim()||name.slice(0,18);
+ const desc=document.getElementById('pwaDescription').value.trim()||'App creata con NOVA X.';
+ const color=document.getElementById('pwaColor').value||'#090d16';
+ files['manifest.webmanifest']=JSON.stringify({name,short_name:short,description:desc,start_url:'./',scope:'./',display:'standalone',background_color:color,theme_color:color,icons:[{src:'./icons/nova.svg',sizes:'any',type:'image/svg+xml',purpose:'any'}]},null,2);
+ files['icons/nova.svg']="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop stop-color=\"#1b2b48\"/><stop offset=\"1\" stop-color=\"#080d18\"/></linearGradient></defs><rect width=\"512\" height=\"512\" rx=\"112\" fill=\"url(#g)\"/><path d=\"M118 360V152h55l166 137V152h55v208h-52L173 226v134z\" fill=\"none\" stroke=\"#eaf2ff\" stroke-width=\"23\" stroke-linejoin=\"round\"/><path d=\"M350 360l-72-87 72-87M162 152l72 87-72 87\" fill=\"none\" stroke=\"#79aaff\" stroke-width=\"16\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>";
+ files['sw.js']="const CACHE='nova-app-v1';const FILES=['./','./index.html','./manifest.webmanifest','./icons/nova.svg'];self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request).then(c=>c||fetch(e.request).then(r=>{const copy=r.clone();caches.open(CACHE).then(x=>x.put(e.request,copy));return r}).catch(()=>caches.match('./index.html'))))});";
+ return files;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function crc32(bytes){let c=~0;for(let i=0;i<bytes.length;i++){c^=bytes[i];for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return(c^~0)>>>0}
+function zipPwa(files){
+ const enc=new TextEncoder(), local=[], central=[];let offset=0;
+ Object.entries(files).forEach(([name,value])=>{const n=enc.encode(name),d=enc.encode(value),crc=crc32(d),lh=new Uint8Array(30+n.length),lv=new DataView(lh.buffer);lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0,true);lv.setUint16(8,0,true);lv.setUint32(14,crc,true);lv.setUint32(18,d.length,true);lv.setUint32(22,d.length,true);lv.setUint16(26,n.length,true);lh.set(n,30);local.push(lh,d);
+  const ch=new Uint8Array(46+n.length),cv=new DataView(ch.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0,true);cv.setUint16(10,0,true);cv.setUint32(16,crc,true);cv.setUint32(20,d.length,true);cv.setUint32(24,d.length,true);cv.setUint16(28,n.length,true);cv.setUint32(42,offset,true);ch.set(n,46);central.push(ch);offset+=lh.length+d.length;
+ });
+ const centralSize=central.reduce((a,b)=>a+b.length,0),end=new Uint8Array(22),ev=new DataView(end.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,central.length,true);ev.setUint16(10,central.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
+ return new Blob([...local,...central,end],{type:'application/zip'});
+}
+function buildPWA(){
+ try{saveEditorQuiet();persist();const files=makePwaFiles(),blob=zipPwa(files),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=safePwaFileName((document.getElementById('pwaName').value||'nova-app').toLowerCase().replace(/\\s+/g,'-'))+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);const msg='Pacchetto generato: '+Object.keys(files).length+' file. Ora pubblicalo su HTTPS per installarlo da Safari.';document.getElementById('pwaResult').textContent=msg;document.getElementById('buildHistory').textContent=new Date().toLocaleString()+' — '+msg;}catch(e){document.getElementById('pwaResult').textContent='Errore durante la build: '+e.message}
+}
+function previewPWA(){try{const files=makePwaFiles();const html=files['index.html'].replace(/<link rel="manifest"[^>]*>/,'');const w=window.open('about:blank','_blank');if(!w){document.getElementById('pwaResult').textContent='Consenti i popup per aprire l’anteprima.';return}w.document.open();w.document.write(html);w.document.close();}catch(e){document.getElementById('pwaResult').textContent='Anteprima non disponibile: '+e.message}}
 function logBuild(){const msg='Build non avviata: runner macOS/Xcode e firma Apple non configurati.';document.getElementById('buildResult').textContent=msg;document.getElementById('buildHistory').textContent=new Date().toLocaleString()+' — '+msg}
 document.getElementById('codeEditor').addEventListener('input',()=>{const f=current();if(f)f.content=document.getElementById('codeEditor').value;localStorage.setItem(KEY,JSON.stringify(data))});
 refresh();loadEditor();
