@@ -6,6 +6,7 @@ export default {
   if(request.method!=="POST")return json({error:"Usa POST su /chat."},405);
   if(new URL(request.url).pathname!=="/chat")return json({error:"Endpoint non trovato."},404);
   if(!env.AI)return json({error:"Binding AI non configurato nel Worker Cloudflare."},500);
+  if(!env.NOVA_AI_SECRET || request.headers.get("Authorization") !== "Bearer "+env.NOVA_AI_SECRET) return json({error:"Chiave privata non valida. Inserisci la chiave configurata nel Worker."},401);
   try{
    const body=await request.json();
    if(!Array.isArray(body.messages)||!body.messages.length)return json({error:"Messaggi mancanti."},400);
