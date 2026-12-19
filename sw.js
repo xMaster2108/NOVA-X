@@ -1,4 +1,4 @@
-const CACHE='nova-x-v4';
+const CACHE='nova-x-v5';
 const FILES=['./','./index.html','./manifest.webmanifest','./icons/nova.svg','./icons/nova-180.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
